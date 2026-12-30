@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExamGuard AI - Admin</title>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f1f5f9; color: #1e293b; }
+        header { background: #172554; color: white; padding: 20px 6%; }
+        .container { max-width: 1100px; margin: 35px auto; padding: 20px; }
+        .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 4px 18px rgba(15,23,42,.08); }
+        table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; }
+        #message { color: #dc2626; }
+        @media (max-width: 700px) { table { display: block; overflow-x: auto; } }
+    </style>
+</head>
+<body>
+<header><h2>ExamGuard AI - Admin Dashboard</h2></header>
+<main class="container">
+    <section class="card">
+        <h1>Exam Attempts</h1>
+        <p id="message"></p>
+        <table>
+            <thead>
+                <tr><th>ID</th><th>Candidate</th><th>Email</th><th>Score</th><th>Percentage</th><th>Warnings</th><th>Submitted</th></tr>
+            </thead>
+            <tbody id="attemptRows"></tbody>
+        </table>
+    </section>
+</main>
+<script>
+async function loadAttempts() {
+    const message = document.getElementById("message");
+    try {
+        const response = await fetch("http://127.0.0.1:8000/exam/attempts");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not load attempts");
+        const rows = document.getElementById("attemptRows");
+        rows.innerHTML = "";
+        data.attempts.forEach(attempt => {
+            const row = document.createElement("tr");
+            row.innerHTML =
+                `<td>${attempt.id}</td>` +
+                `<td>${attempt.name}</td>` +
+                `<td>${attempt.email}</td>` +
+                `<td>${attempt.score} / ${attempt.total_questions}</td>` +
+                `<td>${Number(attempt.percentage).toFixed(2)}%</td>` +
+                `<td>${attempt.violations || 0}</td>` +
+                `<td>${attempt.submitted_at}</td>`;
+            rows.appendChild(row);
+        });
+        message.textContent = data.attempts.length ? "" : "No exam attempts have been submitted.";
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+loadAttempts();
+</script>
+</body>
+</html>

@@ -1,0 +1,372 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExamGuard AI - System Check</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f1f5f9;
+            color: #1e293b;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #172554;
+            color: white;
+            padding: 20px 8%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        header h2 {
+            font-size: 24px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.07);
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 12px;
+            color: #172554;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #64748b;
+            margin-bottom: 30px;
+        }
+
+        .check {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+
+        .check h3 {
+            margin-bottom: 5px;
+        }
+
+        .status {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .success {
+            color: #16a34a;
+        }
+
+        .error {
+            color: #dc2626;
+        }
+
+        video {
+            width: 100%;
+            max-width: 450px;
+            background: #0f172a;
+            border-radius: 12px;
+            display: block;
+            margin: 20px auto;
+        }
+
+        button {
+            border: none;
+            padding: 14px 25px;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .center {
+            text-align: center;
+            margin-top: 25px;
+        }
+
+        #message {
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #64748b;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>ExamGuard AI</h2>
+    <span>AI Proctoring System</span>
+</header>
+
+<div class="container">
+
+    <div class="card">
+
+        <h1>System Verification</h1>
+
+        <p class="subtitle">
+            Complete the following checks before starting your examination.
+        </p>
+
+        <div class="check">
+            <div>
+                <h3>Camera Check</h3>
+                <p>Verify your webcam access.</p>
+            </div>
+            <span class="status" id="cameraStatus">Pending</span>
+        </div>
+
+        <div class="check">
+            <div>
+                <h3>Face Check</h3>
+                <p>Exactly one face must be visible to start the exam.</p>
+            </div>
+            <span class="status" id="faceStatus">Pending</span>
+        </div>
+
+        <video id="cameraPreview" autoplay muted playsinline></video>
+
+        <div class="center">
+            <button id="checkButton" onclick="checkDevices()">
+                Start System Check
+            </button>
+
+            <p id="message"></p>
+        </div>
+
+        <div class="center">
+            <button id="continueButton"
+                    onclick="continueExam()"
+                    disabled>
+                Continue to Examination
+            </button>
+        </div>
+
+    </div>
+
+</div>
+
+<footer>
+    © 2026 ExamGuard AI | Secure Online Examination
+</footer>
+
+<script>
+
+let mediaStream = null;
+let cameraReady = false;
+let faceCheckInterval = null;
+let cameraCheckBusy = false;
+
+async function checkDevices() {
+
+    const message = document.getElementById("message");
+
+    cameraReady = false;
+
+    document.getElementById("continueButton").disabled = true;
+    updateStatus("cameraStatus", false);
+    updateFaceStatus("Checking...");
+
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+
+        message.textContent =
+            "Camera access is not supported. Use HTTPS or localhost.";
+
+        message.className = "error";
+        return;
+    }
+
+    try {
+
+        if (mediaStream) {
+            mediaStream.getTracks().forEach(track => track.stop());
+        }
+        clearInterval(faceCheckInterval);
+
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: true
+        });
+
+        const videoTrack = mediaStream.getVideoTracks()[0];
+        const cameraAvailable = !!videoTrack && videoTrack.readyState === "live";
+
+        document.getElementById("cameraPreview").srcObject =
+            mediaStream;
+
+        if (!cameraAvailable) {
+            throw new Error("Camera is not available.");
+        }
+
+        await checkSingleFace();
+        if (cameraReady) {
+            message.textContent = "Camera and single-face check passed.";
+            message.className = "success";
+        } else {
+            message.textContent = "Exactly one face must be visible to continue.";
+            message.className = "error";
+        }
+        clearInterval(faceCheckInterval);
+        faceCheckInterval = setInterval(() => {
+            checkSingleFace().catch(showCheckError);
+        }, 3000);
+    } catch (error) {
+
+        showCheckError(error);
+    }
+}
+
+function showCheckError(error) {
+    cameraReady = false;
+    document.getElementById("continueButton").disabled = true;
+    updateStatus("cameraStatus", false);
+    updateFaceStatus("Failed");
+    const message = document.getElementById("message");
+    message.textContent = error.message || "Allow camera access and retry.";
+    message.className = "error";
+    console.error(error);
+}
+
+function updateStatus(id, success) {
+
+    const element = document.getElementById(id);
+
+    element.textContent = success ? "Verified" : "Failed";
+
+    element.className = success ? "status success" : "status error";
+}
+
+function updateFaceStatus(text, success = false) {
+    const element = document.getElementById("faceStatus");
+    element.textContent = text;
+    element.className = success ? "status success" : "status error";
+}
+
+async function checkSingleFace() {
+    if (cameraCheckBusy) return cameraReady;
+    cameraCheckBusy = true;
+    try {
+        const video = document.getElementById("cameraPreview");
+        if (video.readyState < 2) {
+            await new Promise(resolve => {
+                video.addEventListener("loadeddata", resolve, { once: true });
+            });
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+
+        const image = await new Promise(resolve =>
+            canvas.toBlob(resolve, "image/jpeg", 0.8)
+        );
+        if (!image) {
+            throw new Error("Could not capture a camera frame. Please retry.");
+        }
+
+        const formData = new FormData();
+        formData.append("file", image, "face-check.jpg");
+        const response = await fetch("/proctoring/detect-face", {
+            method: "POST",
+            body: formData
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(result.detail || "Face detection failed.");
+        }
+
+        cameraReady = result.face_count === 1;
+        document.getElementById("continueButton").disabled = !cameraReady;
+        updateStatus("cameraStatus", true);
+        updateFaceStatus(
+            result.face_count === 1
+                ? "One face detected"
+                : result.face_count === 0
+                    ? "No face detected"
+                    : "Multiple faces detected",
+            cameraReady
+        );
+        const message = document.getElementById("message");
+        message.textContent = cameraReady
+            ? "Camera and single-face check passed."
+            : "Exactly one face must be visible to continue.";
+        message.className = cameraReady ? "success" : "error";
+        return cameraReady;
+    } finally {
+        cameraCheckBusy = false;
+    }
+}
+
+async function continueExam() {
+    document.getElementById("continueButton").disabled = true;
+    updateFaceStatus("Rechecking...");
+    try {
+        while (cameraCheckBusy) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        await checkSingleFace();
+    } catch (error) {
+        showCheckError(error);
+    }
+    if (!cameraReady) {
+        document.getElementById("message").textContent =
+            "Exactly one face must be detected before continuing.";
+        return;
+    }
+
+    clearInterval(faceCheckInterval);
+    if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+    }
+
+    sessionStorage.setItem("singleFaceVerified", "true");
+    window.location.href = "exam.html";
+}
+
+</script>
+
+</body>
+</html>
+
